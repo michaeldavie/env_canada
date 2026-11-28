@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.20.8
+
 ### Fixes
 
 - **ECMap**: The `precip_type` layer no longer comes back empty when `interpolation` is enabled. GeoMet refuses to interpolate that layer ("Resampling not supported for this layer"), so every frame was discarded and the map showed only the basemap. `interpolation` is now sent only for `rain` and `snow`
