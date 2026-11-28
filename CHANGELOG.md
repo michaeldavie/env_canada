@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixes
+
+- **ECMap**: The `precip_type` layer no longer comes back empty when `interpolation` is enabled. GeoMet refuses to interpolate that layer ("Resampling not supported for this layer"), so every frame was discarded and the map showed only the basemap. `interpolation` is now sent only for `rain` and `snow`
+
+### Changes
+
+- **ECMap**: A new `layer_options` table in `env_canada.ec_map` lists which of `colors`, `interpolation` and `future_minutes` each layer supports: all three for `rain` and `snow`, none for `precip_type`. These options are still accepted for every layer and ignored where they don't apply, since `layer` can be changed on an existing map. `colors` and `future_minutes` were already ignored for `precip_type`, but only implicitly
+
 ## v0.20.7
 
 ### Changes

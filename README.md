@@ -167,10 +167,12 @@ Additional configuration options:
 - `language`: "english" or "french" (default: "english")
 - `fps`: Frame rate of the animated GIF loop (default: 5)
 - `loop_minutes`: How far back the animated GIF loop goes, in minutes (default: 0, meaning the full available range)
-- `colors`: Number of colours in the `rain`/`snow` radar scale, `8` or `14` (default: 14)
-- `interpolation`: Smooth the WMS-rendered radar layer instead of leaving it pixelated (default: False)
+- `colors`\*: Number of colours in the radar scale, `8` or `14` (default: 14)
+- `interpolation`\*: Smooth the WMS-rendered radar layer instead of leaving it pixelated (default: False)
 - `webp`: Request the radar layer from Environment Canada's WMS as WebP instead of PNG, and return `get_latest_frame()`/`get_loop()` output as WebP instead of PNG/GIF. Reduces bandwidth at the cost of higher latency per frame (default: False)
-- `future_minutes`: Extend `get_loop()` past "now" using Environment Canada's radar extrapolation (nowcast) layer, in minutes. Only has an effect for `rain`/`snow` (`precip_type` has no extrapolation layer, so it's silently ignored); frames are capped at whatever the extrapolation layer actually has available, which is normally on the order of an hour. Uses the same styles/colours as the observed layer. `get_latest_frame()` is unaffected and always returns the latest real observation (default: 0)
+- `future_minutes`\*: Extend `get_loop()` past "now" using Environment Canada's radar extrapolation (nowcast) layer, in minutes. Frames are capped at whatever the extrapolation layer actually has available, which is normally on the order of an hour. Uses the same styles/colours as the observed layer. `get_latest_frame()` is unaffected and always returns the latest real observation (default: 0)
+
+\* Applies to the `rain` and `snow` layers only. `precip_type` is categorical (rain, snow, mixed), so it has a single colour style, no extrapolation layer, and GeoMet refuses to interpolate it. These options are accepted for every layer but ignored where they don't apply, since `layer` can be changed on an existing map. `env_canada.ec_map.layer_options` lists the options each layer supports.
 
 > **Note**: Legends are rendered by the library itself, in the style of Environment Canada's weather map, rather than fetched from the WMS server. A change to the server's styles therefore needs a matching update to `ec_legend.py`.
 

@@ -569,6 +569,64 @@ class TestECMapMocked:
         image = Image.open(BytesIO(frame))
         assert image.format == "PNG"
 
+    @pytest.mark.parametrize(
+        "layer,styles,interpolation",
+        [
+            ("rain", "Radar-Rain_8colors", "true"),
+            ("snow", "Radar-Snow_8colors", "true"),
+            ("precip_type", None, None),
+        ],
+    )
+    @patch("env_canada.ec_map._get_resource")
+    def test_layer_specific_options_only_sent_where_supported(
+        self, mock_get_resource, layer, styles, interpolation, mock_image_bytes
+    ):
+        """colors and interpolation are ignored for precip_type. GeoMet
+        rejects interpolation on it ("Resampling not supported for this
+        layer"), which blanked every frame when interpolation was enabled.
+        Regression test."""
+        Cache.clear()
+        mock_get_resource.return_value = mock_image_bytes
+
+        map_obj = ECMap(
+            coordinates=(50, -100), layer=layer, colors=8, interpolation=True
+        )
+        frame_time = datetime(2025, 2, 13, 15, 24, tzinfo=UTC)
+        assert asyncio.run(map_obj._get_layer_image(frame_time)) is not None
+
+        params = mock_get_resource.call_args.args[1]
+        assert params.get("styles") == styles
+        assert params.get("interpolation") == interpolation
+
+    @patch("env_canada.ec_map._get_resource")
+    def test_future_minutes_ignored_after_switch_to_precip_type(
+        self, mock_get_resource, mock_capabilities_xml, mock_image_bytes
+    ):
+        """Switching a map with future_minutes from rain to precip_type at
+        runtime, as Home Assistant's set_radar_type does, must stop it
+        querying an extrapolation layer."""
+        Cache.clear()
+
+        def mock_response(url, params, bytes=True, timeout=None):
+            if "GetCapabilities" in str(params):
+                return mock_capabilities_xml
+            return mock_image_bytes
+
+        mock_get_resource.side_effect = mock_response
+
+        map_obj = ECMap(coordinates=(50, -100), layer="rain", future_minutes=30)
+        assert map_obj._future_layer is not None
+        map_obj.layer = "precip_type"
+        assert map_obj._future_layer is None
+
+        asyncio.run(map_obj.get_loop())
+
+        requested_layers = {
+            call.args[1].get("layers") or call.args[1].get("layer")
+            for call in mock_get_resource.call_args_list
+        }
+        assert not any("Extrapolation" in str(name) for name in requested_layers)
+
     @patch("env_canada.ec_map._get_resource")
     def test_missing_frame_within_advertised_range_is_skipped(
         self,

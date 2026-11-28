@@ -65,17 +65,30 @@ wms_layers = {
     "precip_type": "Radar_1km_SfcPrecipType",
 }
 
+# ECMap options that only some layers support. ECMap accepts them for every
+# layer but ignores them where they don't apply, rather than rejecting them,
+# because `layer` can be reassigned at runtime (Home Assistant does this).
+# precip_type is categorical (rain/snow/mixed), so it supports none:
+# - colors: it has a single WMS style, with no 8/14-colour variants.
+# - interpolation: GeoMet rejects it with a ServiceExceptionReport
+#   ("Resampling not supported for this layer"), which would blank every frame.
+# - future_minutes: there is no extrapolation (nowcast) layer for it.
+layer_options = {
+    "rain": frozenset({"colors", "interpolation", "future_minutes"}),
+    "snow": frozenset({"colors", "interpolation", "future_minutes"}),
+    "precip_type": frozenset(),
+}
+
 # Radar extrapolation (nowcast) counterparts, used to extend a loop into the
-# future. Styles are identical to the observed layer above, so no separate
-# entry is needed in wms_style_prefixes. precip_type has no such layer.
+# future when the layer supports future_minutes. Styles are identical to the
+# observed layer above, so no separate entry is needed in wms_style_prefixes.
 wms_layers_extrapolation = {
     "rain": "Radar_1km_RainPrecipRate-Extrapolation",
     "snow": "Radar_1km_SnowPrecipRate-Extrapolation",
 }
 
-# Layers with a colour-count style choice (name prefix used to build the
-# WMS STYLES value, e.g. "Radar-Rain_8colors"). precip_type has only one
-# style, so it's omitted here and always uses the WMS server default.
+# Name prefix used to build the WMS STYLES value for layers that support
+# colors, e.g. "Radar-Rain_8colors".
 wms_style_prefixes = {
     "rain": "Radar-Rain",
     "snow": "Radar-Snow",
@@ -188,7 +201,15 @@ class ECMap:
         if value not in wms_layers:
             raise ValueError(f"layer must be one of: {', '.join(wms_layers)}")
         self._layer = value
-        self._future_layer = wms_layers_extrapolation.get(value)
+        self._future_layer = (
+            wms_layers_extrapolation[value]
+            if self._supports("future_minutes")
+            else None
+        )
+
+    def _supports(self, option: str) -> bool:
+        """Whether `option` applies to the current layer (see layer_options)."""
+        return option in layer_options[self._layer]
 
     def _get_cache_prefix(self):
         """Generate a location-specific cache prefix based on bounding box."""
@@ -353,11 +374,11 @@ class ECMap:
             layers=layer_name,
             time=time,
         )
-        if style_prefix := wms_style_prefixes.get(self.layer):
-            params["styles"] = f"{style_prefix}_{self.colors}colors"
+        if self._supports("colors"):
+            params["styles"] = f"{wms_style_prefixes[self.layer]}_{self.colors}colors"
         if is_future and self._reference_time:
             params["dim_reference_time"] = self._reference_time
-        if self.interpolation:
+        if self.interpolation and self._supports("interpolation"):
             params["interpolation"] = "true"
         if self.webp:
             params["format"] = "image/webp"
